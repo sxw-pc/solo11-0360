@@ -30,6 +30,42 @@ def connect(path, readonly=False):
     return db
 
 
+SCHEMA_VERSION = 2
+
+# DDL added when a version-1 ledger is upgraded to the visibility-gate schema.
+MIGRATION_STATEMENTS = (
+    "ALTER TABLE visibility_trials RENAME TO visibility_trials_v1",
+    """CREATE TABLE visibility_trials (
+    trial TEXT PRIMARY KEY,
+    volume TEXT NOT NULL,
+    target INTEGER NOT NULL,
+    policy TEXT NOT NULL CHECK(policy IN ('epoch','bytes')),
+    gate INTEGER NOT NULL DEFAULT 0 CHECK(gate IN (0,1)),
+    status TEXT NOT NULL CHECK(status IN ('collecting','confirmed','divergent','stale')),
+    FOREIGN KEY(volume,target) REFERENCES volume_epochs(volume,epoch)
+) STRICT""",
+    """INSERT INTO visibility_trials(trial,volume,target,policy,gate,status)
+SELECT trial,volume,target,policy,0,status FROM visibility_trials_v1""",
+    "DROP TABLE visibility_trials_v1",
+    """CREATE TABLE visibility_gates (
+    volume TEXT PRIMARY KEY REFERENCES volumes(volume),
+    trial TEXT NOT NULL,
+    target INTEGER NOT NULL,
+    FOREIGN KEY(volume,target) REFERENCES volume_epochs(volume,epoch)
+) STRICT""",
+    """CREATE TABLE visibility_gate_readers (
+    volume TEXT NOT NULL REFERENCES visibility_gates(volume),
+    session TEXT NOT NULL,
+    PRIMARY KEY(volume,session)
+) STRICT""",
+    """CREATE TABLE visibility_gate_paths (
+    volume TEXT NOT NULL REFERENCES visibility_gates(volume),
+    path TEXT NOT NULL,
+    PRIMARY KEY(volume,path)
+) STRICT""",
+)
+
+
 def initialize(db):
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
     db.execute("BEGIN IMMEDIATE")
@@ -39,8 +75,12 @@ def initialize(db):
             for statement in (JOURNAL + schema).split(";"):
                 if statement.strip():
                     db.execute(statement)
-            db.execute("PRAGMA user_version=1")
-        elif version != 1:
+            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        elif version == 1:
+            for statement in MIGRATION_STATEMENTS:
+                db.execute(statement)
+            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+        elif version != SCHEMA_VERSION:
             raise ValueError(f"unsupported schema version {version}")
         db.commit()
     except BaseException:

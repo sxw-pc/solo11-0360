@@ -14,7 +14,7 @@ python -B -m volumevis --db volume.sqlite audit
 python -B -m unittest discover -s tests -t . -v
 ~~~
 
-Use a new database to begin a scenario. Re-running the demo on its existing database yields the same original results. The first mutation initializes schema version 1. See [the command reference](docs/operations.md) for individual inputs and [the storage model](docs/model.md) for invariants.
+Use a new database to begin a scenario. Re-running the demo on its existing database yields the same original results. The first mutation initializes schema version 2 (a version-1 ledger is upgraded in place). See [the command reference](docs/operations.md) for individual inputs and [the storage model](docs/model.md) for invariants.
 
 The model deals exclusively in synthetic fixture assets. Secret rotation and redelivery concern credential custody, recipient authorization and freshness. This project measures file visibility and retained open-time bytes. A withdrawal is a source tombstone. The CLI intentionally exposes synthetic fixture text and rejects source kinds outside its explicit list.
 
@@ -25,6 +25,7 @@ The model deals exclusively in synthetic fixture assets. Secret rotation and red
 3. The renderer's held descriptor still returns the first epoch. A fresh coherent bundle sees the updated format and missing optional asset. A pinned reader stays on epoch 1.
 4. A visibility cohort cannot close from one observation. The second enrolled reader's pinned bundle yields a complete divergence result.
 5. A held file and pinned session initially block retirement. Releasing both permits a rollback promotion and retirement of the original epoch ID. The rollback uses epoch 3 with epoch 1's content and provenance.
+6. On a second volume, a two-reader byte trial enables the publication visibility gate. The next routine release then waits for the active generation's own confirmed round; a one-reader ordinary trial cannot fill it. A rollback overtakes a still-collecting gate round into a stale terminal state and releases its retention so the superseded generation can retire.
 
 ## Filesystem behavior
 

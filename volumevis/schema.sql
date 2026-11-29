@@ -121,7 +121,8 @@ CREATE TABLE visibility_trials (
     volume TEXT NOT NULL,
     target INTEGER NOT NULL,
     policy TEXT NOT NULL CHECK(policy IN ('epoch','bytes')),
-    status TEXT NOT NULL CHECK(status IN ('collecting','confirmed','divergent')),
+    gate INTEGER NOT NULL DEFAULT 0 CHECK(gate IN (0,1)),
+    status TEXT NOT NULL CHECK(status IN ('collecting','confirmed','divergent','stale')),
     FOREIGN KEY(volume,target) REFERENCES volume_epochs(volume,epoch)
 ) STRICT;
 
@@ -160,4 +161,23 @@ CREATE TABLE change_entries (
     next_revision INTEGER,
     next_digest TEXT,
     PRIMARY KEY(report,path)
+) STRICT;
+
+CREATE TABLE visibility_gates (
+    volume TEXT PRIMARY KEY REFERENCES volumes(volume),
+    trial TEXT NOT NULL,
+    target INTEGER NOT NULL,
+    FOREIGN KEY(volume,target) REFERENCES volume_epochs(volume,epoch)
+) STRICT;
+
+CREATE TABLE visibility_gate_readers (
+    volume TEXT NOT NULL REFERENCES visibility_gates(volume),
+    session TEXT NOT NULL,
+    PRIMARY KEY(volume,session)
+) STRICT;
+
+CREATE TABLE visibility_gate_paths (
+    volume TEXT NOT NULL REFERENCES visibility_gates(volume),
+    path TEXT NOT NULL,
+    PRIMARY KEY(volume,path)
 ) STRICT;

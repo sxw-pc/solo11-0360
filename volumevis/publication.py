@@ -1,9 +1,45 @@
-"""Compare-and-swap publication, compensating rollback and epoch retirement."""
+"""Compare-and-swap publication, compensating rollback and epoch retirement.
+
+Publication gate policy (generation-attested visibility): once a volume has
+enrolled a visibility gate, every routine publish must name a base whose
+gate round is confirmed by the enrolled following readers over the enrolled
+checked paths. Observations certify only the generation they actually read,
+so a confirmed round for an older generation never opens the gate for a later
+one, even when every checked byte is continuously equivalent. A rollback is an
+incident action under its own authority and is never held by this gate.
+"""
 
 from .assembly import candidate_row, manifest, volume_row
 from .authority import consume, permission
 from .checks import exact, integer, name, one, require
 from .sources import source_head
+
+
+def gate_enrollment(db, volume):
+    row = db.execute("SELECT * FROM visibility_gates WHERE volume=?", (volume,)).fetchone()
+    if row is None:
+        return None
+    readers = [record[0] for record in db.execute(
+        "SELECT session FROM visibility_gate_readers WHERE volume=? ORDER BY session", (volume,))]
+    paths = [record[0] for record in db.execute(
+        "SELECT path FROM visibility_gate_paths WHERE volume=? ORDER BY path", (volume,))]
+    return {"trial": row["trial"], "target": row["target"], "readers": readers, "paths": paths}
+
+
+def gate_satisfied(db, volume, base):
+    """Return the confirmed gate round covering base, or None.
+
+    None means either the volume never enabled the gate (the publish is
+    unconstrained) or the gate is enabled but no confirmed round covers base.
+    Callers distinguish the two with gate_enrollment before refusing.
+    """
+    if gate_enrollment(db, volume) is None:
+        return "ungated"
+    row = db.execute("""
+        SELECT * FROM visibility_trials
+        WHERE volume=? AND target=? AND gate=1 AND status='confirmed'
+    """, (volume, base)).fetchone()
+    return None if row is None else row
 
 
 def epoch_row(db, volume, epoch):
@@ -50,6 +86,10 @@ def publish(db, data):
         highwater = source_head(db, entry["source"])["highwater"]
         require(entry["observed_revision"] == highwater, "candidate_source_changed", source=entry["source"],
                 staged=entry["observed_revision"], current=highwater)
+    # "ungated" volumes publish freely; an enabled gate requires a confirmed
+    # round for exactly the base generation being advanced from.
+    gate = gate_satisfied(db, volume, base)
+    require(gate is not None, "visibility_gate_pending", volume=volume, base=base)
     db.execute("UPDATE candidates SET disposition='activated' WHERE candidate=?", (candidate,))
     return switch(db, volume, base, candidate, "publish", None, data["grant"])
 
@@ -78,7 +118,8 @@ def retire(db, data):
     """, (volume, epoch))]
     require(not (pinned or handles), "epoch_in_use", sessions=pinned, handles=handles)
     trials = [r[0] for r in db.execute("""
-        SELECT trial FROM visibility_trials WHERE volume=? AND target=? AND status='collecting'
+        SELECT trial FROM visibility_trials
+        WHERE volume=? AND target=? AND status='collecting' AND gate=0
         ORDER BY trial
     """, (volume, epoch))]
     require(not trials, "visibility_trial_in_use", trials=trials)
