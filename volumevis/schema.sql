@@ -161,3 +161,50 @@ CREATE TABLE change_entries (
     next_digest TEXT,
     PRIMARY KEY(report,path)
 ) STRICT;
+
+-- A review registers one node-local temporary adjustment that a workload's
+-- on-call reader wants the configuration maintainer to absorb into a release.
+-- The digest is the exact bytes the node served locally, and policy selects
+-- the settlement contract, the concrete adjustment identity or expected value.
+CREATE TABLE local_reviews (
+    review TEXT PRIMARY KEY,
+    volume TEXT NOT NULL REFERENCES volumes(volume),
+    session TEXT NOT NULL REFERENCES reader_sessions(session),
+    path TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    adjustment TEXT NOT NULL,
+    policy TEXT NOT NULL CHECK(policy IN ('identity','expectation')),
+    state TEXT NOT NULL CHECK(state IN ('registered','settled','retained'))
+) STRICT;
+
+-- A candidate explicitly points at the review whose local bytes it carries.
+CREATE TABLE candidate_reviews (
+    candidate TEXT PRIMARY KEY REFERENCES candidates(candidate),
+    review TEXT NOT NULL REFERENCES local_reviews(review)
+) STRICT;
+
+-- The durable formal receipt of an activation that a review was riding on.
+-- It is central evidence that survives the publishing process independently
+-- of any node notification, so a restarted node can re-fetch the real result.
+CREATE TABLE review_receipts (
+    review TEXT NOT NULL,
+    volume TEXT NOT NULL,
+    epoch INTEGER NOT NULL,
+    candidate TEXT NOT NULL REFERENCES candidates(candidate),
+    digest TEXT NOT NULL,
+    PRIMARY KEY(review,epoch),
+    FOREIGN KEY(review) REFERENCES local_reviews(review),
+    FOREIGN KEY(volume,epoch) REFERENCES volume_epochs(volume,epoch)
+) STRICT;
+
+-- The node reports the actual settlement outcome once durable ordering
+-- evidence decides whether the reviewed adjustment was supplied before the
+-- formal activation. A retained row keeps the node temporary supply open.
+CREATE TABLE local_settlements (
+    review TEXT PRIMARY KEY REFERENCES local_reviews(review),
+    volume TEXT NOT NULL,
+    epoch INTEGER NOT NULL,
+    decision TEXT NOT NULL CHECK(decision IN ('settled','retained')),
+    adjustment TEXT NOT NULL,
+    basis TEXT NOT NULL
+) STRICT;

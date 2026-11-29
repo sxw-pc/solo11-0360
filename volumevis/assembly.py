@@ -74,7 +74,7 @@ def merge_files(db, selections):
 
 
 def stage(db, data):
-    exact(data, ("volume", "candidate", "base", "vector", "grant"))
+    exact(data, ("volume", "candidate", "base", "vector", "grant"), ("review",))
     volume, candidate, base = name(data["volume"]), name(data["candidate"]), integer(data["base"])
     active = volume_row(db, volume)["active"]
     require(active == base, "publication_base_changed", active=active, base=base)
@@ -91,9 +91,13 @@ def stage(db, data):
                    [(candidate, *row[:4]) for row in selections])
     db.executemany("INSERT INTO candidate_files VALUES (?,?,?,?,?,?)",
                    [(candidate, *row) for row in merged])
+    review = None
+    if "review" in data:
+        from .publication import link_review
+        review = link_review(db, candidate, name(data["review"]))["review"]
     consume(db, data["grant"], candidate)
     return {"candidate": candidate, "base": base, "policy": policy, "digest": digest,
-            "paths": [row[0] for row in merged],
+            "paths": [row[0] for row in merged], "review": review,
             "selections": {s: {"observed": o, "selected": r, "method": m} for s, o, r, m, _ in selections}}
 
 

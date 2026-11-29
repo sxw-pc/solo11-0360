@@ -1,4 +1,4 @@
-from . import assembly, authority, changes, publication, readers, sources, visibility
+from . import assembly, authority, changes, node, publication, readers, sources, visibility
 
 ACTIONS = {
     "define-source": sources.define_source,
@@ -11,6 +11,8 @@ ACTIONS = {
     "rollback": publication.rollback,
     "reconcile": publication.reconcile,
     "retire": publication.retire,
+    "register-local-review": publication.register_review,
+    "report-settlement": publication.report_settlement,
     "preview-changes": changes.preview,
     "declare-trial": visibility.declare_trial,
     "attach-receipt": visibility.attach_receipt,
@@ -19,6 +21,9 @@ ACTIONS = {
     "open-file": readers.open_file,
     "read-open": readers.read_open,
     "read-bundle": readers.read_bundle,
+    "record-node-read": readers.record_node_read,
     "release-file": readers.release_file,
     "end-reader": readers.end_reader,
 }
+
+NODE_ACTION_HANDLERS = node.NODE_ACTIONS

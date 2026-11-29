@@ -23,6 +23,8 @@ Use a single quoted JSON argument or use a literal dash and pipe one JSON object
 | rollback | volume, base, target, grant | Activates a new epoch using a retained superseded root. |
 | reconcile | volume, base, candidate, target, grant | Routes a request containing both a pending candidate and retained target based on the grant. |
 | retire | volume, epoch | Closes an eligible superseded epoch to future operations. |
+| register-local-review | review, volume, session, path, digest, adjustment, policy, grant | Registers the exact node-local temporary adjustment a follower wants a release to absorb. |
+| report-settlement | review, epoch, decision, adjustment, basis, grant | Records the node's actual settlement outcome against a real formal receipt. |
 
 Source kinds are config-map, downward-data and synthetic-asset. A binding object contains source, prefix and optional. An empty prefix projects into the root. Files are a map from portable paths to nonempty UTF-8 text. The workload uses lowercase paths with slash separators. File and directory path collisions fail during both source intake and projection assembly. The first volume base is 0. The stage vector is a map from every bound source name to its observed head, including unavailable sources.
 
@@ -34,6 +36,30 @@ Source kinds are config-map, downward-data and synthetic-asset. A binding object
 | rollback | incident-controller | Restore a retained manifest under a new identity. |
 | pinned | consistency-owner | Bind a reader to its opening epoch. |
 | follow | reader-owner | Follow the active epoch for each new bundle or open. |
+| local-review | node-oncall | Register a node-local review and report its settlement in the central ledger. |
+
+Node grants live only in the independent node ledger, never the central grant table, and all carry the `node-oncall` issuer: `node-enroll` binds one following reader to a registered path, `node-write` accepts, applies or removes a temporary adjustment, `node-retain` holds or restores a retained copy, and `node-read` authorizes a real node read-bundle.
+
+## Node-local commands
+
+These run against the separate node SQLite ledger and its durable staging root.
+
+| Action | JSON fields | Effect |
+| --- | --- | --- |
+| node-authorize | grant, volume, kind, issuer | Creates a node-scoped one-use authority. |
+| node-enroll | volume, session, path, grant | Enrolls one central following reader's registered path. |
+| node-accept | volume, path, adjustment, content, grant | Stages the exact bytes of a temporary adjustment. |
+| node-apply | volume, path, adjustment, grant | Materializes an immutable generation and atomically points the path at it. |
+| node-remove | volume, path, adjustment, grant | Clears the temporary pointer so the formal volume shows again. |
+| node-retain | volume, path, adjustment, token, grant | Keeps an explicit copy of a previously effective adjustment. |
+| node-restore | volume, path, token, grant | Restores a retained value unless that adjustment was formally absorbed. |
+| node-register-review | review, volume, path, adjustment, policy, grant | Mirrors a central review registration into the node ledger. |
+| node-read-bundle | volume, session, paths, observation, grant | Opens the real staged or formal file and records the source per path. |
+| node-deliver-receipt | review | Fetches the real formal receipt and evaluates settlement; redelivery is idempotent. |
+| node-settle-pending | review | Re-evaluates a deferred review once more durable evidence exists. |
+| node-recover | (none) | Adopts disk generations whose completion record was lost and relinks their reviews. |
+
+A stage candidate may carry an optional `review` field naming a registered review whose exact bytes the candidate includes at that path; the link is refused unless the candidate's path digest matches the review digest. A publish of such a candidate writes the formal review receipt only when the activation actually commits, and still fails the normal base and source-watermark rechecks. The node read evidence distinguishes `local` from `volume` per path; the central ledger records it verbatim through record-node-read after checking that each local claim names a path enrolled for that reader.
 
 These issuer labels are deterministic offline attestations. They model distinct approvals in example workflows. A rejection leaves the grant available for a corrected request.
 

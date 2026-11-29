@@ -9,6 +9,10 @@ ISSUERS = {
     "rollback": "incident-controller",
     "follow": "reader-owner",
     "pinned": "consistency-owner",
+    # The node on-call's central-side authority: register a review and report
+    # its actual settlement. Node write/read/retention grants live only in the
+    # independent node ledger and never appear in the central grant table.
+    "local-review": "node-oncall",
 }
 
 
