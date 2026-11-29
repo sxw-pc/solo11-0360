@@ -11,6 +11,7 @@ ACTIONS = {
     "rollback": publication.rollback,
     "reconcile": publication.reconcile,
     "retire": publication.retire,
+    "expire": None,
     "preview-changes": changes.preview,
     "declare-trial": visibility.declare_trial,
     "attach-receipt": visibility.attach_receipt,

@@ -18,6 +18,10 @@ Use a new database to begin a scenario. Re-running the demo on its existing data
 
 The model deals exclusively in synthetic fixture assets. Secret rotation and redelivery concern credential custody, recipient authorization and freshness. This project measures file visibility and retained open-time bytes. A withdrawal is a source tombstone. The CLI intentionally exposes synthetic fixture text and rejects source kinds outside its explicit list.
 
+## Expiry under independent custody
+
+Retired configurations can be expunged from the online ledger without deleting history. The `expire` command targets one exact `(source, revision)` coordinate, never byte content, and only after every read, assembly and rollback right over that material has ended. Originals are first handed to an independent custodian SQLite store (a separate process, no shared transaction), then purged from the online ledger in a recoverable three-phase flow; generations, watermarks, consumed grants and refusal facts remain. Redelivered reads return an identifiable historical generation with `expired:<sha256>` markers instead of the cleared bytes. An audit with explicit custody authority replays every original byte; without it, the audit degrades to structural attestations and reports `replay_complete: false` rather than signing a replay it could not perform. See [the operations guide](docs/operations.md#expiry-and-custody-contract) and [the storage model](docs/model.md#expiry-inventory-and-independent-custody).
+
 ## Demo outcomes
 
 1. A required pod data stream is absent. Publishing waits for that stream and uses a complete three-resource vector.

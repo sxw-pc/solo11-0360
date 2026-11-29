@@ -103,5 +103,10 @@ def candidate_row(db, candidate, volume):
 
 
 def manifest(db, candidate):
-    return {row["path"]: row["content"].encode("utf-8") for row in db.execute(
-        "SELECT path,content FROM candidate_files WHERE candidate=? ORDER BY path", (candidate,))}
+    files = {}
+    for row in db.execute("SELECT path,content FROM candidate_files WHERE candidate=? ORDER BY path",
+                          (candidate,)):
+        require(row["content"] is not None, "expired_content_unavailable",
+                candidate=candidate, path=row["path"])
+        files[row["path"]] = row["content"].encode("utf-8")
+    return files

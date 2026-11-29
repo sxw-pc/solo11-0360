@@ -16,7 +16,7 @@ CREATE TABLE source_files (
     source TEXT NOT NULL,
     revision INTEGER NOT NULL,
     path TEXT NOT NULL,
-    content TEXT NOT NULL,
+    content TEXT,
     PRIMARY KEY(source,revision,path),
     FOREIGN KEY(source,revision) REFERENCES source_versions(source,revision)
 ) STRICT;
@@ -66,7 +66,7 @@ CREATE TABLE candidate_inputs (
 CREATE TABLE candidate_files (
     candidate TEXT NOT NULL REFERENCES candidates(candidate),
     path TEXT NOT NULL,
-    content TEXT NOT NULL,
+    content TEXT,
     source TEXT NOT NULL,
     revision INTEGER NOT NULL,
     source_path TEXT NOT NULL,
@@ -160,4 +160,33 @@ CREATE TABLE change_entries (
     next_revision INTEGER,
     next_digest TEXT,
     PRIMARY KEY(report,path)
+) STRICT;
+
+CREATE TABLE ledger_identity (
+    node_id TEXT PRIMARY KEY
+) STRICT;
+
+CREATE TABLE expirations (
+    expiration TEXT PRIMARY KEY,
+    request TEXT NOT NULL UNIQUE,
+    ledger_node TEXT NOT NULL,
+    source TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('registered','delivered','expired')),
+    digest TEXT NOT NULL,
+    file_count INTEGER NOT NULL,
+    record_count INTEGER NOT NULL,
+    custody_token TEXT,
+    UNIQUE(source,revision)
+) STRICT;
+
+CREATE TABLE expiry_inventory (
+    inventory_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    expiration TEXT NOT NULL REFERENCES expirations(expiration),
+    record_type TEXT NOT NULL CHECK(record_type IN
+        ('source_file','candidate_file','observation','journal_request')),
+    record_key TEXT NOT NULL,
+    path TEXT,
+    digest TEXT NOT NULL,
+    UNIQUE(expiration,record_type,record_key,path)
 ) STRICT;
