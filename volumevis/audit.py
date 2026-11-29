@@ -3,7 +3,8 @@ import json
 import sqlite3
 
 from .checks import Rejected
-from .store import canonical, connect, initialize, run, transaction
+from .filesystem import MOUNTS
+from .store import REPLAY_ACTIVE, canonical, connect, initialize, run, transaction
 
 
 def tables(db):
@@ -53,7 +54,15 @@ def audit(source, actions):
                 differences.append({"kind": "sequence_mismatch", "position": count, "seq": record["seq"]})
             try:
                 payload = json.loads(record["payload"])
-                expected = canonical(run(rebuilt, actions, record["action"], record["request"], payload))
+                # Replay must not move or fence the real mount pointer, attach transient
+                # evidence, or otherwise diverge from the deterministic journaled receipt.
+                with MOUNTS.replay_mode():
+                    token = REPLAY_ACTIVE.set(True)
+                    try:
+                        expected = canonical(run(rebuilt, actions, record["action"],
+                                                 record["request"], payload))
+                    finally:
+                        REPLAY_ACTIVE.reset(token)
                 if canonical(payload) != record["payload"]:
                     differences.append({"kind": "input_encoding_mismatch", "seq": record["seq"]})
                 if expected != record["outcome"]:

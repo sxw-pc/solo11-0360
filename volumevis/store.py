@@ -1,9 +1,16 @@
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 import sqlite3
-from contextlib import contextmanager
 
 from .checks import Rejected, name
+
+# Process-local side evidence (e.g. mount crash recovery, live pointer value) that
+# must be returned to the caller but can never be part of the deterministic journal.
+TRANSIENT_RECOVERY = ContextVar("transient_recovery", default=False)
+TRANSIENT_EVIDENCE = ContextVar("transient_evidence", default=None)
+REPLAY_ACTIVE = ContextVar("replay_active", default=False)
 
 JOURNAL = """
 CREATE TABLE command_journal (
@@ -82,4 +89,15 @@ def run(db, actions, action, request, payload):
         db.execute("RELEASE business")
         db.execute("INSERT INTO command_journal(request,action,payload,outcome) VALUES (?,?,?,?)",
                    (request, action, encoded, canonical(outcome)))
+        # During audit replay the returned value must equal the journaled outcome
+        # exactly, so process-local side evidence is suppressed.
+        if not REPLAY_ACTIVE.get():
+            # Process-local side evidence (e.g. mount crash recovery) never enters the journal.
+            if TRANSIENT_RECOVERY.get():
+                outcome["recovered"] = True
+                TRANSIENT_RECOVERY.set(False)
+            side = TRANSIENT_EVIDENCE.get()
+            if side:
+                outcome.update(side)
+                TRANSIENT_EVIDENCE.set(None)
         return outcome

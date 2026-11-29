@@ -5,6 +5,7 @@ ACTIONS = {
     "receive": sources.receive,
     "withdraw": sources.withdraw,
     "define-volume": assembly.define_volume,
+    "register-mount": publication.register_mount,
     "authorize": authority.authorize,
     "stage": assembly.stage,
     "publish": publication.publish,

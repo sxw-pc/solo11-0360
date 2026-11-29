@@ -29,3 +29,4 @@ class Ledger(unittest.TestCase):
     def verified(self):
         report = audit(self.db, ACTIONS)
         self.assertTrue(report["verified"], report)
+        return report["verified"]

@@ -26,6 +26,23 @@ CREATE TABLE volumes (
     active INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
+CREATE TABLE volume_mounts (
+    volume TEXT PRIMARY KEY REFERENCES volumes(volume),
+    root TEXT NOT NULL UNIQUE
+) STRICT;
+
+CREATE TABLE mount_supplies (
+    volume TEXT NOT NULL,
+    epoch INTEGER NOT NULL,
+    candidate TEXT NOT NULL REFERENCES candidates(candidate),
+    digest TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK(decision IN ('publish','rollback')),
+    switched INTEGER NOT NULL CHECK(switched IN (0,1)),
+    receipt INTEGER NOT NULL CHECK(receipt IN (0,1)),
+    PRIMARY KEY(volume,epoch),
+    FOREIGN KEY(volume,epoch) REFERENCES volume_epochs(volume,epoch)
+) STRICT;
+
 CREATE TABLE bindings (
     volume TEXT NOT NULL REFERENCES volumes(volume),
     source TEXT NOT NULL REFERENCES sources(source),

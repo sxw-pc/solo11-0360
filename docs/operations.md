@@ -16,6 +16,7 @@ Use a single quoted JSON argument or use a literal dash and pipe one JSON object
 | receive | source, revision, files | Appends immutable file content under a positive resource-local version. |
 | withdraw | source, revision | Appends an explicit disappearance without erasing historical data. |
 | define-volume | volume, bindings | Pins source membership, optional flags and path prefixes. |
+| register-mount | volume, root | Binds one operator-managed local mount root that survives CLI processes. |
 | authorize | grant, volume, kind, issuer | Creates a volume-scoped one-use authority. |
 | stage | candidate, volume, base, vector, grant | Compiles candidates at the current epoch with a complete observed source vector. |
 | preview-changes | report, volume, epoch, candidate | Records absent, added, changed and provenance-only distinctions without activating. |
@@ -36,6 +37,12 @@ Source kinds are config-map, downward-data and synthetic-asset. A binding object
 | follow | reader-owner | Follow the active epoch for each new bundle or open. |
 
 These issuer labels are deterministic offline attestations. They model distinct approvals in example workflows. A rejection leaves the grant available for a corrected request.
+
+## Mounted publication and recovery
+
+After `register-mount`, the root directory holds immutable `epochs/<n>/` trees, an atomic integer pointer at `current` and a `quarantine/` area. Publish and rollback prepare the full candidate tree, make the pointer replacement the supply commitment, and only then commit the ledger receipt. A failure to replace the pointer is an operational error (exit 1), not a business rejection (exit 2): no receipt is journaled, the active epoch and grant are unchanged, and the previously served pointer keeps serving coherent old content. Retrying the identical request after the fault completes the supply. Mount faults return structured codes: `mount_pointer_fault` (retryable replacement failure), `mount_receipt_lost` (pointer switched before the process could return its receipt), `mount_supply_fenced` (a stale process tried to move the pointer backwards), `mount_preparation_stale` (an earlier prepared tree belongs to a different candidate digest), and `mount_epoch_unprepared`.
+
+For deterministic offline drills, a one-shot fault can be armed through the environment variables `VOLUMEVIS_FAULT_KIND=pointer|crash` together with `VOLUMEVIS_FAULT_ROOT=<root>`. The fault fires once for the named root and is not inherited by audit or snapshot invocations, which never take faults. A read result's `mount.root` is the durable, journaled root identity; the live `pointer_epoch` accompanies it as process-local side evidence and is deliberately absent from the journal so replay stays deterministic.
 
 ## Reader commands
 

@@ -7,6 +7,7 @@ import sys
 from .audit import audit, snapshot
 from .checks import Rejected
 from .demo import demo
+from .filesystem import MountFault
 from .routes import ACTIONS
 from .store import connect, initialize, run
 
@@ -59,6 +60,10 @@ def main(argv=None):
                 status = 0 if result["verified"] else 1
             else:
                 result = snapshot(db, args.table)
+    except MountFault as error:
+        # A real mount I/O failure: no receipt exists, distinguish it from refusals.
+        result = error.result()
+        status = 1
     except (ValueError, sqlite3.Error, OSError, Rejected) as error:
         result = {"error": str(error), "status": "error"}
         if args.mode == "audit":
