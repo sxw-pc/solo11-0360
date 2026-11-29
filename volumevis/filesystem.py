@@ -21,7 +21,9 @@ class LocalVolume:
     def __init__(self, directory):
         self.root = Path(directory)
         self.epochs = self.root / "epochs"
-        self.epochs.mkdir()
+        # exist_ok supports reopening a persistent root in a fresh process.
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.epochs.mkdir(exist_ok=True)
         self.pointer = self.root / "current"
         self.installed = set()
         self.pointer_lock = Lock()

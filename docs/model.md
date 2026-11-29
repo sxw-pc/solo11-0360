@@ -27,6 +27,14 @@ Epoch retirement changes availability, while historical evidence and manifests r
 
 SQLite and the temporary runtime serve separate purposes. SQLite captures the ordering and immutable reference needed to reproduce a read. A temporary filesystem proves that actual open and replacement behavior gives the recorded outcome. LocalVolume owners materialize their own roots and install an epoch once. The pointer contains a single integer and acts as the atomic selection. A reader takes a pointer snapshot, then uses only paths under that unchanged directory. The portable design uses ordinary files and atomic replacement to run without platform-specific link privileges.
 
+## Budgeted local roots
+
+A budgeted read replaces the process-scoped temporary directory with one persistent root recorded in `local_roots`, `local_entities` and `local_claims`. An entity is either an immutable original epoch file or a content-addressed block. Claims map a delivered bundle path or a held handle to an entity, offset and length, so one block can prove several ranges.
+
+Two accounting pools exist. Reserved originals on a `retain` root are immutable for the reader's lifetime and never charge the managed limits. On an `independent` root every payload byte, and on either root every freshly written block, belongs to the managed pool bounded by `space_limit`; `write_limit` bounds the bytes a single command produces. Reads always resolve through a claim to a real, non-terminated file opened from disk, never through ledger text alone.
+
+The whole package is planned before mutation. An original is kept, shrunk to the longest still-served prefix, or terminated and replaced by a block; lease- and handle-protected originals are excluded from read-side reclamation. Block writes are fsynced and atomically renamed before registration, and a claim only ever points at a registered, live entity, which is why a process exit cannot strand a reader on a half-written range. Audit replay remaps physical roots into an empty sandbox through `VOLUMEVIS_ROOT_SANDBOX` while keeping ledger root strings unchanged, so the real file mutations replay deterministically and every budgeted output and projection is reproduced exactly.
+
 ## Replay
 
 The journal stores sequential original requests and canonical outputs. Audit opens the original database read-only and holds a stable read transaction. It creates a new schema in memory, calls the same business handlers using the original request fields, checks each output, then compares every table to the recreated state. Source versions, volume epochs, reader sessions, grants, trials and observations all participate. It checks the sequence and schema independently. Deleting a receipt, deleting a business projection, or changing an output is observable. A read-only snapshot returns rows selected from the catalog's real projections and never initializes a missing database.

@@ -19,6 +19,7 @@ ACTIONS = {
     "open-file": readers.open_file,
     "read-open": readers.read_open,
     "read-bundle": readers.read_bundle,
+    "install-local": readers.install_local,
     "release-file": readers.release_file,
     "end-reader": readers.end_reader,
 }

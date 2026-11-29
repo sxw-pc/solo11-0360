@@ -37,31 +37,48 @@ def schema(db):
 
 
 def audit(source, actions):
+    import os
+    import shutil
+    import tempfile
     differences = []
     count = 0
-    with closing(connect(":memory:")) as rebuilt, transaction(source):
-        initialize(rebuilt)
-        if schema(source) != schema(rebuilt):
-            differences.append({"kind": "schema_mismatch"})
-        if "command_journal" not in tables(source):
-            return {"verified": False, "commands": 0,
-                    "differences": [*differences, {"kind": "journal_missing"}]}
-        for count, record in enumerate(source.execute("""
-            SELECT seq,request,action,payload,outcome FROM command_journal ORDER BY seq
-        """), 1):
-            if record["seq"] != count:
-                differences.append({"kind": "sequence_mismatch", "position": count, "seq": record["seq"]})
-            try:
-                payload = json.loads(record["payload"])
-                expected = canonical(run(rebuilt, actions, record["action"], record["request"], payload))
-                if canonical(payload) != record["payload"]:
-                    differences.append({"kind": "input_encoding_mismatch", "seq": record["seq"]})
-                if expected != record["outcome"]:
-                    differences.append({"kind": "outcome_mismatch", "seq": record["seq"]})
-            except (ValueError, Rejected, sqlite3.Error, OSError) as error:
-                differences.append({"kind": "replay_error", "seq": record["seq"],
-                                    "error": type(error).__name__})
-        for table in tables(rebuilt):
-            if table not in tables(source) or rows(source, table) != rows(rebuilt, table):
-                differences.append({"kind": "projection_mismatch", "table": table})
+    # Budgeted commands mutate real files under persistent roots.  Replaying
+    # them against the original trees would adopt already-mutated state and
+    # break deterministic byte accounting, so remap physical roots into a fresh
+    # empty sandbox for the replay.  Ledger root strings are unaffected.
+    sandbox = tempfile.mkdtemp(prefix="vv-audit-sandbox-")
+    previous = os.environ.get("VOLUMEVIS_ROOT_SANDBOX")
+    os.environ["VOLUMEVIS_ROOT_SANDBOX"] = sandbox
+    try:
+        with closing(connect(":memory:")) as rebuilt, transaction(source):
+            initialize(rebuilt)
+            if schema(source) != schema(rebuilt):
+                differences.append({"kind": "schema_mismatch"})
+            if "command_journal" not in tables(source):
+                return {"verified": False, "commands": 0,
+                        "differences": [*differences, {"kind": "journal_missing"}]}
+            for count, record in enumerate(source.execute("""
+                SELECT seq,request,action,payload,outcome FROM command_journal ORDER BY seq
+            """), 1):
+                if record["seq"] != count:
+                    differences.append({"kind": "sequence_mismatch", "position": count, "seq": record["seq"]})
+                try:
+                    payload = json.loads(record["payload"])
+                    expected = canonical(run(rebuilt, actions, record["action"], record["request"], payload))
+                    if canonical(payload) != record["payload"]:
+                        differences.append({"kind": "input_encoding_mismatch", "seq": record["seq"]})
+                    if expected != record["outcome"]:
+                        differences.append({"kind": "outcome_mismatch", "seq": record["seq"]})
+                except (ValueError, Rejected, sqlite3.Error, OSError) as error:
+                    differences.append({"kind": "replay_error", "seq": record["seq"],
+                                        "error": type(error).__name__})
+            for table in tables(rebuilt):
+                if table not in tables(source) or rows(source, table) != rows(rebuilt, table):
+                    differences.append({"kind": "projection_mismatch", "table": table})
+    finally:
+        if previous is None:
+            os.environ.pop("VOLUMEVIS_ROOT_SANDBOX", None)
+        else:
+            os.environ["VOLUMEVIS_ROOT_SANDBOX"] = previous
+        shutil.rmtree(sandbox, ignore_errors=True)
     return {"verified": not differences, "commands": count, "differences": differences}

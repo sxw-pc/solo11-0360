@@ -161,3 +161,35 @@ CREATE TABLE change_entries (
     next_digest TEXT,
     PRIMARY KEY(report,path)
 ) STRICT;
+
+CREATE TABLE local_roots (
+    root TEXT PRIMARY KEY,
+    volume TEXT NOT NULL REFERENCES volumes(volume),
+    contract TEXT NOT NULL CHECK(contract IN ('retain','independent'))
+) STRICT;
+
+CREATE TABLE local_entities (
+    root TEXT NOT NULL REFERENCES local_roots(root),
+    entity_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('original','block')),
+    origin_epoch INTEGER,
+    path TEXT,
+    offset INTEGER NOT NULL DEFAULT 0,
+    size INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('intact','shrunk','terminated')) DEFAULT 'intact',
+    PRIMARY KEY(root,entity_id)
+) STRICT;
+
+CREATE TABLE local_claims (
+    root TEXT NOT NULL REFERENCES local_roots(root),
+    claim_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('handle','bundle')),
+    epoch INTEGER NOT NULL,
+    path TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    offset INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    PRIMARY KEY(root,claim_id),
+    FOREIGN KEY(root,entity_id) REFERENCES local_entities(root,entity_id)
+) STRICT;
